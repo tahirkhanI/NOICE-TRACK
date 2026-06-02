@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NoiseMapper IoT — Dashboard v3.1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg-base:#070b14;--bg-surface:#0d1421;--bg-card:#111a2e;--bg-card2:#0f1829;
+  --border:#1a2540;--border-light:#223060;
+  --text-primary:#e2e8f4;--text-secondary:#7b8fb0;--text-muted:#3d4f72;
+  --accent-blue:#3b82f6;--accent-cyan:#0ea5e9;--accent-teal:#14b8a6;
+  --good:#10b981;--normal:#3b82f6;--moderate:#f59e0b;--loud:#ef4444;--harmful:#dc2626;
+  --font-main:'DM Sans',sans-serif;--font-mono:'DM Mono',monospace;
+  --radius-sm:8px;--radius-md:14px;--radius-lg:20px;
+} 
+html{scroll-behavior:smooth}
+body{font-family:var(--font-main);background:var(--bg-base);color:var(--text-primary);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(59,130,246,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+.glow-left{position:fixed;top:20%;left:-200px;width:600px;height:600px;background:radial-gradient(circle,rgba(14,165,233,.07) 0%,transparent 70%);pointer-events:none;z-index:0}
+.glow-right{position:fixed;bottom:10%;right:-200px;width:500px;height:500px;background:radial-gradient(circle,rgba(20,184,166,.06) 0%,transparent 70%);pointer-events:none;z-index:0}
+.layout{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:28px 20px 60px;display:grid;gap:20px}
+
+/* topbar */
+.topbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-icon{width:38px;height:38px;background:linear-gradient(135deg,#1d4ed8,#0ea5e9);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center}
+.brand-icon svg{width:22px;height:22px}
+.brand-name{font-size:1.05rem;font-weight:600;letter-spacing:.5px}
+.brand-sub{font-size:.65rem;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.conn-status{display:flex;align-items:center;gap:7px;font-size:.75rem;color:var(--text-secondary);font-family:var(--font-mono)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--good);animation:pulse-dot 2s ease-in-out infinite}
+.dot.off{background:var(--loud);animation:none}
+@keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.8)}}
+
+/* buttons */
+.btn{border:none;cursor:pointer;font-family:var(--font-mono);border-radius:var(--radius-sm);font-size:.75rem;transition:all .2s;display:flex;align-items:center;gap:6px;white-space:nowrap;padding:7px 14px}
+.btn-connect{background:var(--bg-card);border:1px solid var(--border-light);color:var(--text-secondary)}
+.btn-connect:hover{background:var(--border);color:var(--text-primary)}
+.btn-connect.connecting{border-color:var(--accent-cyan);color:var(--accent-cyan);animation:bt-pulse .8s ease-in-out infinite}
+.btn-connect.connected{border-color:var(--good);color:var(--good)}
+.btn-delete{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);color:#fca5a5}
+.btn-delete:hover{background:rgba(239,68,68,.18)}
+.btn-delete:disabled,.btn-recal:disabled{opacity:.4;cursor:not-allowed}
+.btn-recal{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);color:#fcd34d}
+.btn-recal:hover{background:rgba(245,158,11,.18)}
+@keyframes bt-pulse{0%,100%{opacity:1}50%{opacity:.5}}
+
+.bt-unsupported{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);border-radius:var(--radius-md);padding:12px 16px;font-size:.8rem;color:#fcd34d;display:none}
+.bt-unsupported.show{display:block}
+
+/* alert */
+.alert-banner{display:flex;align-items:center;gap:12px;background:rgba(127,29,29,.25);border:1px solid rgba(239,68,68,.3);border-radius:var(--radius-md);padding:12px 18px;font-size:.85rem;color:#fca5a5;opacity:0;transform:translateY(-6px);transition:opacity .3s,transform .3s;pointer-events:none}
+.alert-banner.show{opacity:1;transform:translateY(0);pointer-events:auto;animation:flash-border 1.2s ease-in-out infinite}
+@keyframes flash-border{0%,100%{border-color:rgba(239,68,68,.3)}50%{border-color:rgba(239,68,68,.7)}}
+.alert-icon{font-size:1.2rem}
+.alert-text strong{display:block;font-weight:600;font-size:.9rem}
+
+/* ── GAIN PANEL ── */
+.gain-panel{background:var(--bg-card2);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.gain-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.gain-title{font-size:.72rem;text-transform:uppercase;letter-spacing:2px;color:var(--text-muted)}
+.gain-warn{font-size:.7rem;color:#fcd34d;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.25);border-radius:6px;padding:4px 10px;display:none}
+.gain-warn.show{display:inline-flex;align-items:center;gap:5px}
+.gain-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.gain-label-min{font-size:.65rem;color:var(--text-muted);font-family:var(--font-mono);white-space:nowrap}
+.gain-slider-wrap{flex:1;min-width:120px;position:relative}
+/* slider track */
+input[type=range].gain-slider{
+  -webkit-appearance:none;appearance:none;
+  width:100%;height:6px;border-radius:3px;outline:none;cursor:pointer;
+  background:linear-gradient(to right,var(--accent-cyan) 0%,var(--accent-cyan) var(--fill,37.5%),var(--border) var(--fill,37.5%),var(--border) 100%);
+  transition:background .15s;
+}
+input[type=range].gain-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+  background:#e2e8f4;border:2px solid var(--accent-cyan);box-shadow:0 0 6px rgba(14,165,233,.4);
+  transition:transform .15s,box-shadow .15s;
+}
+input[type=range].gain-slider::-webkit-slider-thumb:hover{transform:scale(1.2);box-shadow:0 0 10px rgba(14,165,233,.6)}
+input[type=range].gain-slider::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#e2e8f4;border:2px solid var(--accent-cyan);cursor:pointer}
+.gain-value-badge{font-family:var(--font-mono);font-size:.85rem;font-weight:500;color:var(--accent-cyan);min-width:42px;text-align:right}
+.gain-apply-btn{background:rgba(14,165,233,.12);border:1px solid rgba(14,165,233,.3);color:var(--accent-cyan);font-family:var(--font-mono);font-size:.72rem;padding:6px 14px;border-radius:var(--radius-sm);cursor:pointer;transition:all .2s;white-space:nowrap}
+.gain-apply-btn:hover{background:rgba(14,165,233,.22)}
+.gain-apply-btn:disabled{opacity:.35;cursor:not-allowed}
+.gain-ticks{display:flex;justify-content:space-between;font-size:.58rem;color:var(--text-muted);font-family:var(--font-mono);margin-top:3px;padding:0 1px}
+
+/* hero */
+.hero-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:32px 28px;display:flex;align-items:center;justify-content:space-between;gap:28px;position:relative;overflow:hidden;animation:slide-up .5s ease both}
+.hero-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent-blue),var(--accent-cyan),transparent)}
+@keyframes slide-up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.hero-left{flex:1}
+.db-label{font-size:.65rem;letter-spacing:3px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px;font-family:var(--font-mono)}
+.db-row{display:flex;align-items:flex-end;gap:10px;line-height:1}
+.db-value{font-family:var(--font-mono);font-size:clamp(3.5rem,9vw,6rem);font-weight:500;line-height:1;color:var(--text-primary);transition:color .4s}
+.db-unit{font-family:var(--font-mono);font-size:1rem;color:var(--text-muted);letter-spacing:1px;padding-bottom:.3em}
+.db-scale-note{font-size:.65rem;color:var(--text-muted);margin-top:6px;font-family:var(--font-mono);letter-spacing:1px}
+.category-pill{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:5px 14px;border-radius:20px;font-size:.75rem;font-weight:500;letter-spacing:1px;text-transform:uppercase;transition:background .4s,color .4s}
+.category-pill .pill-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+.livebar-wrap{margin-top:18px;width:100%;max-width:380px}
+.livebar-track{width:100%;height:8px;background:var(--border);border-radius:4px;overflow:hidden}
+.livebar-fill{height:100%;width:0%;border-radius:4px;transition:width .5s cubic-bezier(.4,0,.2,1),background .4s}
+.livebar-labels{display:flex;justify-content:space-between;font-size:.6rem;color:var(--text-muted);font-family:var(--font-mono);margin-top:4px}
+
+/* meter arc */
+.meter-wrap{flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.arc-track{fill:none;stroke:var(--border);stroke-width:8;stroke-linecap:round}
+.arc-text-val{font-family:var(--font-mono);font-size:14px;fill:var(--text-secondary);text-anchor:middle}
+.arc-text-sub{font-family:var(--font-mono);font-size:9px;fill:var(--text-muted);text-anchor:middle}
+
+/* stats */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.stat-card{background:var(--bg-card2);border:1px solid var(--border);border-radius:var(--radius-md);padding:18px 16px;position:relative;overflow:hidden;animation:slide-up .5s ease both;transition:border-color .3s,transform .2s}
+.stat-card:hover{border-color:var(--border-light);transform:translateY(-2px)}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--accent-blue),transparent);opacity:0;transition:opacity .3s}
+.stat-card:hover::before{opacity:1}
+.stat-icon{width:30px;height:30px;border-radius:8px;background:var(--border);display:flex;align-items:center;justify-content:center;margin-bottom:12px;font-size:.9rem}
+.stat-label{font-size:.62rem;text-transform:uppercase;letter-spacing:2px;color:var(--text-muted);margin-bottom:4px}
+.stat-value{font-family:var(--font-mono);font-size:1.35rem;font-weight:500;color:var(--text-primary);transition:color .3s}
+.stat-sub{font-size:.65rem;color:var(--text-muted);margin-top:2px;font-family:var(--font-mono)}
+
+/* chart */
+.chart-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px 20px;animation:slide-up .6s ease both}
+.chart-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.chart-title{font-size:.8rem;font-weight:500;color:var(--text-secondary);letter-spacing:1px;text-transform:uppercase}
+.chart-legend{display:flex;gap:14px;font-size:.68rem;color:var(--text-muted);font-family:var(--font-mono)}
+.legend-item{display:flex;align-items:center;gap:5px}
+.legend-dot{width:6px;height:6px;border-radius:50%}
+.chart-area{position:relative;height:130px}
+canvas#histChart{width:100%!important;height:130px!important}
+
+/* zones */
+.zone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:4px}
+.zone-band{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--radius-sm);border:1px solid transparent;font-size:.72rem;transition:all .3s}
+.zone-band.active{border-color:currentColor;opacity:1!important}
+.zone-band:not(.active){opacity:.35}
+.zone-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.zone-label{font-weight:500}
+.zone-range{font-size:.6rem;margin-left:auto;font-family:var(--font-mono);opacity:.7}
+
+/* device info */
+.wifi-card{background:var(--bg-card2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:16px;animation:slide-up .7s ease both}
+.wifi-item{display:flex;flex-direction:column;gap:4px}
+.wifi-lbl{font-size:.6rem;text-transform:uppercase;letter-spacing:2px;color:var(--text-muted)}
+.wifi-val{font-family:var(--font-mono);font-size:.9rem;color:var(--text-secondary)}
+.section-label{font-size:.62rem;text-transform:uppercase;letter-spacing:3px;color:var(--text-muted);margin-bottom:10px;padding-left:2px}
+
+/* bottom bar */
+.bottom-bar{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border);font-size:.65rem;color:var(--text-muted);font-family:var(--font-mono);flex-wrap:wrap;gap:8px}
+.bottom-btns{display:flex;gap:8px}
+
+/* toast */
+.toast-wrap{position:fixed;top:20px;right:20px;z-index:200;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{background:#1a2235;border:1px solid var(--border-light);border-radius:12px;padding:12px 16px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:10px;pointer-events:all;animation:toastIn .35s ease;max-width:300px;box-shadow:0 8px 32px rgba(0,0,0,.4);color:var(--text-primary)}
+.toast.out{animation:toastOut .3s ease forwards}
+@keyframes toastIn{from{transform:translateX(120%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes toastOut{to{transform:translateX(120%);opacity:0}}
+.toast-ok{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.1)}
+.toast-alarm{border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.1)}
+.toast-warn{border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.1)}
+
+/* confirm */
+.confirm-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);z-index:300;display:none;align-items:center;justify-content:center}
+.confirm-overlay.open{display:flex}
+.confirm-box{background:#0f1829;border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:28px 24px;max-width:340px;width:90%;text-align:center}
+.confirm-box h3{font-size:1rem;font-weight:600;margin-bottom:8px;color:#f87171}
+.confirm-box p{font-size:.8rem;color:var(--text-secondary);line-height:1.6;margin-bottom:20px}
+.confirm-btns{display:flex;gap:10px;justify-content:center}
+.confirm-btns button{padding:9px 22px;border-radius:var(--radius-sm);font-family:var(--font-mono);font-size:.78rem;font-weight:600;cursor:pointer;border:none;transition:all .2s}
+.confirm-yes{background:rgba(239,68,68,.2);color:#f87171;border:1px solid rgba(239,68,68,.3)!important}
+.confirm-yes:hover{background:rgba(239,68,68,.35)}
+.confirm-no{background:rgba(255,255,255,.06);color:var(--text-secondary);border:1px solid var(--border-light)!important}
+.confirm-no:hover{background:rgba(255,255,255,.1)}
+
+/* gain confirm modal */
+.gain-confirm-box{background:#0f1829;border:1px solid rgba(14,165,233,.3);border-radius:var(--radius-lg);padding:28px 24px;max-width:360px;width:90%;text-align:center}
+.gain-confirm-box h3{font-size:1rem;font-weight:600;margin-bottom:8px;color:var(--accent-cyan)}
+.gain-confirm-box p{font-size:.8rem;color:var(--text-secondary);line-height:1.6;margin-bottom:20px}
+
+.stat-card:nth-child(1){animation-delay:.05s}.stat-card:nth-child(2){animation-delay:.1s}
+.stat-card:nth-child(3){animation-delay:.15s}.stat-card:nth-child(4){animation-delay:.2s}
+.stat-card:nth-child(5){animation-delay:.25s}.stat-card:nth-child(6){animation-delay:.3s}
+.db-value.updating{animation:value-pop .25s ease}
+@keyframes value-pop{0%{transform:scale(1)}50%{transform:scale(1.04)}100%{transform:scale(1)}}
+@media(max-width:600px){.layout{padding:16px 14px 48px;gap:14px}.hero-card{flex-direction:column;padding:22px 18px}.meter-wrap{order:-1}.wifi-card{grid-template-columns:1fr}}
+@media(min-width:768px){.main-two-col{display:grid;grid-template-columns:1fr 1fr;gap:20px}}
+</style>
+</head>
+<body>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<!-- Delete confirm -->
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-box">
+    <h3>🗑 Delete All Records?</h3>
+    <p>This will permanently erase peak dB, history, and read count stored on the ESP32.</p>
+    <div class="confirm-btns">
+      <button class="confirm-yes" onclick="confirmDelete()">Yes, Delete</button>
+      <button class="confirm-no"  onclick="closeConfirm()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Gain apply confirm -->
+<div class="confirm-overlay" id="gainConfirmOverlay">
+  <div class="gain-confirm-box">
+    <h3>🎚 Apply New Gain?</h3>
+    <p id="gainConfirmText">Setting gain to <strong>3.0×</strong>. The ESP32 will <strong>silently recalibrate its noise floor</strong> at this gain — keep the room quiet for ~3 seconds after applying.</p>
+    <div class="confirm-btns">
+      <button class="confirm-yes" style="background:rgba(14,165,233,.15);color:var(--accent-cyan);border-color:rgba(14,165,233,.3)!important" onclick="confirmGainApply()">Apply & Recalibrate</button>
+      <button class="confirm-no"  onclick="closeGainConfirm()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="glow-left"></div>
+<div class="glow-right"></div>
+
+<div class="layout">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+          <path d="M9 18V5l12-2v13"/>
+          <circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">NoiseMapper IoT</div>
+        <div class="brand-sub">Relative Acoustic Monitor · v3.1</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="conn-status">
+        <div class="dot off" id="statusDot"></div>
+        <span id="statusText">Not Connected</span>
+      </div>
+      <button class="btn btn-recal" id="recalBtn" onclick="sendRecal()" disabled>🔧 Recalibrate</button>
+      <button class="btn btn-delete" id="deleteBtn" onclick="openConfirm()" disabled>🗑 Delete</button>
+      <button class="btn btn-connect" id="btBtn" onclick="connectBluetooth()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/>
+        </svg>
+        <span id="btBtnLabel">⚡ Connect ESP32</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="bt-unsupported" id="btUnsupported">
+    ⚠ Web Bluetooth not supported. Use <strong>Chrome</strong> or <strong>Edge</strong> on Windows/Android/macOS.
+  </div>
+
+  <div class="alert-banner" id="alertBanner">
+    <div class="alert-icon">⚠</div>
+    <div class="alert-text">
+      <strong>Loud Sound Detected!</strong>
+      Level exceeded 50 dB relative threshold.
+    </div>
+  </div>
+
+  <!-- ── GAIN PANEL ── -->
+  <div>
+    <div class="section-label">Microphone Sensitivity</div>
+    <div class="gain-panel">
+      <div class="gain-header">
+        <div class="gain-title">Software Gain — adjust then click Apply (auto-recalibrates noise floor)</div>
+        <div class="gain-warn" id="gainWarn">⚠ Gain changed — recalibration pending</div>
+      </div>
+      <div class="gain-row">
+        <span class="gain-label-min">Low<br>1×</span>
+        <div class="gain-slider-wrap">
+          <input type="range" class="gain-slider" id="gainSlider"
+            min="1" max="8" step="0.5" value="3"
+            oninput="onGainInput(this.value)">
+          <div class="gain-ticks">
+            <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span>
+          </div>
+        </div>
+        <span class="gain-label-min">High<br>8×</span>
+        <span class="gain-value-badge" id="gainBadge">3.0×</span>
+        <button class="gain-apply-btn" id="gainApplyBtn" onclick="openGainConfirm()" disabled>Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HERO -->
+  <div class="hero-card">
+    <div class="hero-left">
+      <div class="db-label">Relative Sound Level</div>
+      <div class="db-row">
+        <div class="db-value" id="dbValue">0.0</div>
+        <div class="db-unit">dB</div>
+      </div>
+      <div class="db-scale-note">0 = silence · 70 = maximum</div>
+      <div class="category-pill" id="catPill">
+        <div class="pill-dot"></div>
+        <span id="catText">Waiting…</span>
+      </div>
+      <div class="livebar-wrap">
+        <div class="livebar-track">
+          <div class="livebar-fill" id="livebarFill"></div>
+        </div>
+        <div class="livebar-labels">
+          <span>0 Silent</span>
+          <span>20 Speech</span>
+          <span>50 Alert</span>
+          <span>70 Max</span>
+        </div>
+      </div>
+    </div>
+    <div class="meter-wrap">
+      <svg viewBox="0 0 160 110" width="190" height="138" overflow="visible">
+        <defs>
+          <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%"   stop-color="#10b981"/>
+            <stop offset="40%"  stop-color="#3b82f6"/>
+            <stop offset="70%"  stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#ef4444"/>
+          </linearGradient>
+        </defs>
+        <path class="arc-track" d="M 22 88 A 58 58 0 1 1 138 88"/>
+        <path id="arcFill" d="M 22 88 A 58 58 0 1 1 138 88"
+          fill="none" stroke="url(#arcGrad)" stroke-width="8" stroke-linecap="round"
+          style="transition:stroke-dashoffset .5s cubic-bezier(.4,0,.2,1)"/>
+        <text x="80" y="70" class="arc-text-val" id="arcLabel">0.0</text>
+        <text x="80" y="84" class="arc-text-sub">dB rel</text>
+        <text x="18" y="102" font-size="8" fill="#3d4f72" font-family="monospace">0</text>
+        <text x="128" y="102" font-size="8" fill="#3d4f72" font-family="monospace">70</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div>
+    <div class="section-label">Measurements</div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon">📈</div>
+        <div class="stat-label">Peak</div>
+        <div class="stat-value" id="peakVal">0.0</div>
+        <div class="stat-sub">dB relative</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">⌀</div>
+        <div class="stat-label">Average</div>
+        <div class="stat-value" id="avgVal">0.0</div>
+        <div class="stat-sub">session avg</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">⏱</div>
+        <div class="stat-label">Uptime</div>
+        <div class="stat-value" id="uptimeVal">--</div>
+        <div class="stat-sub">seconds</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📊</div>
+        <div class="stat-label">Readings</div>
+        <div class="stat-value" id="readsVal">--</div>
+        <div class="stat-sub">total</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🎚</div>
+        <div class="stat-label">Noise Floor</div>
+        <div class="stat-value" id="floorVal">--</div>
+        <div class="stat-sub">ADC LSB</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🔊</div>
+        <div class="stat-label">Gain</div>
+        <div class="stat-value" id="gainVal">--</div>
+        <div class="stat-sub">software ×</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ZONES + CHART -->
+  <div class="main-two-col">
+    <div>
+      <div class="section-label">Sound Zones (Relative dB)</div>
+      <div class="zone-grid">
+        <div class="zone-band" id="zone-silent"    style="background:rgba(16,185,129,.08);color:#6ee7b7"><div class="zone-dot" style="background:#10b981"></div><div class="zone-label">Silent</div><div class="zone-range">&lt;1 dB</div></div>
+        <div class="zone-band" id="zone-vquiet"    style="background:rgba(20,184,166,.08);color:#5eead4"><div class="zone-dot" style="background:#14b8a6"></div><div class="zone-label">Very Quiet</div><div class="zone-range">1–10</div></div>
+        <div class="zone-band" id="zone-quiet"     style="background:rgba(59,130,246,.08);color:#93c5fd"><div class="zone-dot" style="background:#3b82f6"></div><div class="zone-label">Quiet</div><div class="zone-range">10–20</div></div>
+        <div class="zone-band" id="zone-speech"    style="background:rgba(245,158,11,.08);color:#fcd34d"><div class="zone-dot" style="background:#f59e0b"></div><div class="zone-label">Speech</div><div class="zone-range">20–35</div></div>
+        <div class="zone-band" id="zone-loud"      style="background:rgba(239,68,68,.08);color:#fca5a5"><div class="zone-dot" style="background:#ef4444"></div><div class="zone-label">Loud</div><div class="zone-range">35–50</div></div>
+        <div class="zone-band" id="zone-vloud"     style="background:rgba(185,28,28,.15);color:#f87171"><div class="zone-dot" style="background:#b91c1c"></div><div class="zone-label">Very Loud</div><div class="zone-range">&gt;50</div></div>
+      </div>
+    </div>
+    <div>
+      <div class="section-label">History — Last 60 Readings</div>
+      <div class="chart-card" style="padding:16px 14px">
+        <div class="chart-header">
+          <div class="chart-title">dB over Time</div>
+          <div class="chart-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:#0ea5e9"></div><span>Level</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:#ef4444;opacity:.5"></div><span>50 dB alert</span></div>
+          </div>
+        </div>
+        <div class="chart-area"><canvas id="histChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEVICE INFO -->
+  <div>
+    <div class="section-label">Device Info</div>
+    <div class="wifi-card">
+      <div class="wifi-item"><div class="wifi-lbl">Device</div><div class="wifi-val" id="infoDevice">--</div></div>
+      <div class="wifi-item"><div class="wifi-lbl">Connection</div><div class="wifi-val">Web Bluetooth BLE</div></div>
+      <div class="wifi-item"><div class="wifi-lbl">Last Update</div><div class="wifi-val" id="lastUpdateEl">--</div></div>
+      <div class="wifi-item"><div class="wifi-lbl">DC Bias</div><div class="wifi-val" id="biasEl">--</div></div>
+      <div class="wifi-item"><div class="wifi-lbl">Noise Floor</div><div class="wifi-val" id="floorEl">-- LSB</div></div>
+      <div class="wifi-item"><div class="wifi-lbl">Software Gain</div><div class="wifi-val" id="gainEl">--×</div></div>
+      <div class="wifi-item"><div class="wifi-lbl">Firmware</div><div class="wifi-val">v3.1</div></div>
+      <div class="wifi-item"><div class="wifi-lbl">Hardware</div><div class="wifi-val">ESP32 + MAX4466</div></div>
+      <div class="wifi-item"><div class="wifi-lbl">Display</div><div class="wifi-val">SH1106 1.3" OLED</div></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div class="bottom-bar">
+    <div>NoiseMapper IoT &nbsp;·&nbsp; Boggula Sandhya &nbsp;·&nbsp; Reg: 192311292 &nbsp;·&nbsp; <span id="tsDisplay">--</span></div>
+    <div class="bottom-btns">
+      <button class="btn btn-recal"  style="font-size:.7rem;padding:6px 12px" onclick="sendRecal()"   id="recalBtnBot"  disabled>🔧 Recalibrate</button>
+      <button class="btn btn-delete" style="font-size:.7rem;padding:6px 12px" onclick="openConfirm()" id="deleteBtnBot" disabled>🗑 Delete</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const SVC_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const CHR_TX   = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const CHR_RX   = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const MAX_DB   = 70;
+
+let btDevice = null, charTx = null, charRx = null;
+let histData = [], arcLength = 0, lineBuffer = '';
+
+// Gain state
+let pendingGain   = 3.0;   // what the slider is currently at
+let appliedGain   = 3.0;   // what the ESP32 is confirmed using
+let gainDirty     = false;  // slider moved but not applied yet
+
+window.addEventListener('load', () => {
+  const arc = document.getElementById('arcFill');
+  arcLength = arc.getTotalLength ? arc.getTotalLength() : 330;
+  arc.style.strokeDasharray  = arcLength;
+  arc.style.strokeDashoffset = arcLength;
+  if (!navigator.bluetooth)
+    document.getElementById('btUnsupported').classList.add('show');
+  updateSliderFill(3);
+  showDisconnectedState();
+});
+
+// ── GAIN SLIDER ──────────────────────────────────────
+function onGainInput(val) {
+  val = parseFloat(val);
+  pendingGain = val;
+  document.getElementById('gainBadge').textContent = val.toFixed(1) + '×';
+  updateSliderFill(val);
+
+  gainDirty = (val !== appliedGain);
+  document.getElementById('gainWarn').classList.toggle('show', gainDirty);
+  // Enable Apply only if connected and gain actually changed
+  document.getElementById('gainApplyBtn').disabled = !(gainDirty && btDevice && btDevice.gatt.connected);
+}
+
+function updateSliderFill(val) {
+  const pct = ((val - 1) / (8 - 1)) * 100;
+  document.getElementById('gainSlider').style.setProperty('--fill', pct.toFixed(1) + '%');
+}
+
+function openGainConfirm() {
+  document.getElementById('gainConfirmText').innerHTML =
+    `Setting gain to <strong>${pendingGain.toFixed(1)}×</strong>. The ESP32 will <strong>silently recalibrate its noise floor</strong> at this gain — keep the room <strong>quiet for ~3 seconds</strong> after applying.`;
+  document.getElementById('gainConfirmOverlay').classList.add('open');
+}
+function closeGainConfirm() { document.getElementById('gainConfirmOverlay').classList.remove('open'); }
+
+async function confirmGainApply() {
+  closeGainConfirm();
+  if (!charRx) { showToast('Not connected', 'alarm'); return; }
+  showToast('⏳ Setting gain ' + pendingGain.toFixed(1) + '× — recalibrating, keep QUIET 3s…', 'warn');
+  await sendCmd('GAIN:' + pendingGain.toFixed(1));
+  // Disable apply btn until we get ack from device
+  document.getElementById('gainApplyBtn').disabled = true;
+}
+
+// Called when ESP32 confirms new gain + floor via 'recal' packet
+function ackGainApplied(gain) {
+  appliedGain = gain;
+  gainDirty   = false;
+  document.getElementById('gainWarn').classList.remove('show');
+  // Sync slider to confirmed value
+  const slider = document.getElementById('gainSlider');
+  slider.value = gain;
+  document.getElementById('gainBadge').textContent = gain.toFixed(1) + '×';
+  updateSliderFill(gain);
+  document.getElementById('gainApplyBtn').disabled = true;
+}
+
+// ── BLE ──────────────────────────────────────────────
+async function connectBluetooth() {
+  if (btDevice && btDevice.gatt.connected) { btDevice.gatt.disconnect(); return; }
+  if (!navigator.bluetooth) { document.getElementById('btUnsupported').classList.add('show'); return; }
+  setBtnState('connecting');
+  try {
+    btDevice = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true, optionalServices: [SVC_UUID]
+    });
+    document.getElementById('infoDevice').textContent = btDevice.name || 'ESP32';
+    btDevice.addEventListener('gattserverdisconnected', onDisconnected);
+    const server  = await btDevice.gatt.connect();
+    const service = await server.getPrimaryService(SVC_UUID);
+    charTx = await service.getCharacteristic(CHR_TX);
+    await charTx.startNotifications();
+    charTx.addEventListener('characteristicvaluechanged', onBleData);
+    try { charRx = await service.getCharacteristic(CHR_RX); } catch(e) { charRx = null; }
+    setBtnState('connected');
+    setButtons(true);
+    // Enable gain apply if slider differs from appliedGain
+    document.getElementById('gainApplyBtn').disabled = !gainDirty;
+    showToast('✓ Connected to ' + (btDevice.name || 'ESP32'), 'ok');
+  } catch(err) {
+    console.error('[BLE]', err);
+    setBtnState('disconnected');
+    if (err.name !== 'NotFoundError')
+      showToast('Connection failed: ' + err.message, 'alarm');
+  }
+}
+
+function onBleData(event) {
+  lineBuffer += new TextDecoder().decode(event.target.value);
+  const lines = lineBuffer.split('\n');
+  lineBuffer  = lines.pop();
+  for (const line of lines) {
+    const t = line.trim(); if (!t) continue;
+    try { handlePacket(JSON.parse(t)); } catch(e) {}
+  }
+}
+
+function handlePacket(d) {
+  if (d.cmd === 'reset') {
+    showToast('✓ Records deleted', 'ok');
+    histData = []; drawChart(); return;
+  }
+  if (d.cmd === 'recal') {
+    const floorStr = parseFloat(d.floor).toFixed(4);
+    const gainStr  = d.gain !== undefined ? parseFloat(d.gain).toFixed(1) : null;
+    showToast('✓ Recalibrated! Floor: ' + floorStr + ' LSB' + (gainStr ? ' · Gain: ' + gainStr + '×' : ''), 'ok');
+    document.getElementById('floorEl').textContent  = floorStr + ' LSB';
+    document.getElementById('floorVal').textContent = floorStr;
+    if (d.bias) document.getElementById('biasEl').textContent = d.bias;
+    if (gainStr) {
+      document.getElementById('gainEl').textContent  = gainStr + '×';
+      document.getElementById('gainVal').textContent = gainStr;
+      ackGainApplied(parseFloat(gainStr));
+    }
+    return;
+  }
+  if (d.cmd === 'gainset') {
+    // ESP32 acknowledged gain change, recal in progress
+    showToast('🔧 Gain set to ' + d.gain + '× — recalibrating noise floor…', 'warn');
+    return;
+  }
+  if (d.cmd === 'hist' && d.data) {
+    d.data.forEach(v => { histData.push(v); if(histData.length>60) histData.shift(); });
+    drawChart(); return;
+  }
+  if (d.db === undefined) return;
+
+  histData.push(d.db);
+  if (histData.length > 60) histData.shift();
+  if (d.hist) d.hist.forEach(v => { histData.push(v); if(histData.length>60) histData.shift(); });
+
+  // Sync gain from live packet (first packet after connect)
+  if (d.gain !== undefined && !gainDirty) {
+    const g = parseFloat(d.gain);
+    appliedGain = g;
+    document.getElementById('gainSlider').value = g;
+    document.getElementById('gainBadge').textContent = g.toFixed(1) + '×';
+    updateSliderFill(g);
+    pendingGain = g;
+  }
+
+  updateUI(d);
+  drawChart();
+}
+
+function onDisconnected() {
+  charTx = null; charRx = null;
+  setBtnState('disconnected');
+  setButtons(false);
+  document.getElementById('gainApplyBtn').disabled = true;
+  showToast('📡 Disconnected', 'alarm');
+  showDisconnectedState();
+}
+
+async function sendCmd(cmd) {
+  if (!charRx) { showToast('Not connected', 'alarm'); return; }
+  try { await charRx.writeValueWithoutResponse(new TextEncoder().encode(cmd + '\n')); }
+  catch(e) { showToast('Send failed: ' + e.message, 'alarm'); }
+}
+
+async function sendRecal() {
+  if (!btDevice || !btDevice.gatt.connected) { showToast('Connect first', 'alarm'); return; }
+  showToast('⏳ Recalibrating — keep SILENT for 5 seconds…', 'warn');
+  await sendCmd('RECAL');
+}
+
+function openConfirm() {
+  if (!btDevice || !btDevice.gatt.connected) { showToast('Connect first', 'alarm'); return; }
+  document.getElementById('confirmOverlay').classList.add('open');
+}
+function closeConfirm() { document.getElementById('confirmOverlay').classList.remove('open'); }
+async function confirmDelete() {
+  closeConfirm();
+  await sendCmd('RESET');
+  histData = []; drawChart();
+  document.getElementById('peakVal').textContent  = '0.0';
+  document.getElementById('readsVal').textContent = '0';
+}
+
+function setButtons(on) {
+  ['deleteBtn','deleteBtnBot','recalBtn','recalBtnBot'].forEach(id => {
+    const el = document.getElementById(id); if(el) el.disabled = !on;
+  });
+}
+
+function setBtnState(state) {
+  const btn = document.getElementById('btBtn');
+  const lbl = document.getElementById('btBtnLabel');
+  const dot = document.getElementById('statusDot');
+  btn.className = 'btn btn-connect'; dot.className = 'dot';
+  if (state === 'connecting') {
+    btn.classList.add('connecting'); lbl.textContent = 'Connecting…';
+    dot.classList.add('off'); document.getElementById('statusText').textContent = 'Connecting…';
+  } else if (state === 'connected') {
+    btn.classList.add('connected'); lbl.textContent = '✅ Connected';
+    document.getElementById('statusText').textContent = 'Live · BLE';
+  } else {
+    lbl.textContent = '⚡ Connect ESP32';
+    dot.classList.add('off'); document.getElementById('statusText').textContent = 'Not Connected';
+  }
+}
+
+function showDisconnectedState() {
+  document.getElementById('dbValue').textContent  = '0.0';
+  document.getElementById('dbValue').style.color  = 'var(--text-muted)';
+  document.getElementById('arcLabel').textContent = '0.0';
+  const arc = document.getElementById('arcFill');
+  arc.style.strokeDashoffset = arcLength;
+  const pill = document.getElementById('catPill');
+  pill.style.background = 'rgba(61,79,114,.15)'; pill.style.color = 'var(--text-muted)';
+  document.getElementById('catText').textContent = 'No Device';
+  document.getElementById('livebarFill').style.width = '0%';
+  document.getElementById('alertBanner').classList.remove('show');
+  ['silent','vquiet','quiet','speech','loud','vloud'].forEach(z =>
+    document.getElementById('zone-'+z)?.classList.remove('active'));
+  histData = []; drawChart();
+}
+
+function updateUI(d) {
+  const db = d.db;
+  const el = document.getElementById('dbValue');
+  el.textContent = db.toFixed(1);
+  el.classList.remove('updating'); void el.offsetWidth; el.classList.add('updating');
+  el.style.color = levelColor(db);
+
+  const pct = Math.min(1, Math.max(0, db / MAX_DB));
+  const arc  = document.getElementById('arcFill');
+  arc.style.strokeDashoffset = arcLength * (1 - pct);
+  document.getElementById('arcLabel').textContent = db.toFixed(1);
+
+  const bar = document.getElementById('livebarFill');
+  bar.style.width      = (pct * 100).toFixed(1) + '%';
+  bar.style.background = levelColor(db);
+
+  const cat = d.cat || dbToCategory(db);
+  const catMap = {
+    'Silent':    {bg:'rgba(16,185,129,.12)',  color:'#6ee7b7'},
+    'Very Quiet':{bg:'rgba(20,184,166,.12)',  color:'#5eead4'},
+    'Quiet':     {bg:'rgba(59,130,246,.12)',  color:'#93c5fd'},
+    'Speech':    {bg:'rgba(245,158,11,.12)',  color:'#fcd34d'},
+    'Loud':      {bg:'rgba(239,68,68,.12)',   color:'#fca5a5'},
+    'Very Loud': {bg:'rgba(185,28,28,.18)',   color:'#f87171'},
+  };
+  const pc = catMap[cat] || catMap['Silent'];
+  const pill = document.getElementById('catPill');
+  pill.style.background = pc.bg; pill.style.color = pc.color;
+  document.getElementById('catText').textContent = cat;
+
+  document.getElementById('peakVal').textContent   = (d.peak||0).toFixed(1);
+  document.getElementById('avgVal').textContent    = (d.avg||0).toFixed(1);
+  document.getElementById('uptimeVal').textContent = d.uptime||0;
+  document.getElementById('readsVal').textContent  = d.reads||histData.length;
+
+  if (d.floor !== undefined) {
+    document.getElementById('floorVal').textContent = parseFloat(d.floor).toFixed(4);
+    document.getElementById('floorEl').textContent  = parseFloat(d.floor).toFixed(4) + ' LSB';
+  }
+  if (d.bias) document.getElementById('biasEl').textContent = d.bias;
+  if (d.gain !== undefined) {
+    document.getElementById('gainVal').textContent = parseFloat(d.gain).toFixed(1);
+    document.getElementById('gainEl').textContent  = parseFloat(d.gain).toFixed(1) + '×';
+  }
+
+  document.getElementById('alertBanner').classList.toggle('show', db >= 50);
+
+  ['silent','vquiet','quiet','speech','loud','vloud'].forEach(z =>
+    document.getElementById('zone-'+z)?.classList.remove('active'));
+  document.getElementById('zone-'+dbToZone(db))?.classList.add('active');
+
+  const ts = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  document.getElementById('tsDisplay').textContent    = ts;
+  document.getElementById('lastUpdateEl').textContent = ts;
+}
+
+function drawChart() {
+  const canvas = document.getElementById('histChart');
+  const ctx    = canvas.getContext('2d');
+  const dpr    = window.devicePixelRatio || 1;
+  const W      = canvas.parentElement.clientWidth;
+  const H      = 130;
+  canvas.width  = W*dpr; canvas.height = H*dpr;
+  canvas.style.width = W+'px'; canvas.style.height = H+'px';
+  ctx.scale(dpr, dpr); ctx.clearRect(0, 0, W, H);
+  if (histData.length < 2) return;
+
+  const PL=34, PR=10, PT=10, PB=20;
+  const cW = W-PL-PR, cH = H-PT-PB;
+  const toX = i  => PL + (i/(histData.length-1)) * cW;
+  const toY = db => PT + cH - (db/MAX_DB) * cH;
+
+  [0, 10, 20, 35, 50, 70].forEach(db => {
+    const y = toY(db);
+    ctx.strokeStyle = db === 50 ? 'rgba(239,68,68,.25)' : 'rgba(26,37,64,.8)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash(db === 50 ? [4,4] : []);
+    ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(W-PR, y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#3d4f72';
+    ctx.font = '9px DM Mono,monospace'; ctx.textAlign = 'right';
+    ctx.fillText(db, PL-4, y+3);
+  });
+
+  const grad = ctx.createLinearGradient(0, PT, 0, PT+cH);
+  grad.addColorStop(0,   'rgba(14,165,233,.3)');
+  grad.addColorStop(1,   'rgba(14,165,233,0)');
+  ctx.beginPath(); ctx.moveTo(toX(0), toY(histData[0]));
+  for (let i=1; i<histData.length; i++) {
+    const cx = (toX(i-1)+toX(i))/2;
+    ctx.bezierCurveTo(cx, toY(histData[i-1]), cx, toY(histData[i]), toX(i), toY(histData[i]));
+  }
+  ctx.lineTo(toX(histData.length-1), PT+cH);
+  ctx.lineTo(PL, PT+cH); ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+
+  ctx.beginPath(); ctx.moveTo(toX(0), toY(histData[0]));
+  for (let i=1; i<histData.length; i++) {
+    const cx = (toX(i-1)+toX(i))/2;
+    ctx.bezierCurveTo(cx, toY(histData[i-1]), cx, toY(histData[i]), toX(i), toY(histData[i]));
+  }
+  ctx.strokeStyle = '#0ea5e9'; ctx.lineWidth = 2; ctx.stroke();
+
+  const lx = toX(histData.length-1), ly = toY(histData[histData.length-1]);
+  ctx.beginPath(); ctx.arc(lx, ly, 4, 0, Math.PI*2);
+  ctx.fillStyle = levelColor(histData[histData.length-1]); ctx.fill();
+  ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI*2);
+  ctx.strokeStyle = 'rgba(14,165,233,.3)'; ctx.lineWidth = 1.5; ctx.stroke();
+}
+
+function showToast(msg, type='ok') {
+  const wrap = document.getElementById('toastWrap');
+  const t = document.createElement('div');
+  t.className = 'toast toast-'+type; t.textContent = msg;
+  wrap.appendChild(t);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 4500);
+}
+
+function levelColor(db) {
+  if (db < 1)  return '#10b981';
+  if (db < 10) return '#14b8a6';
+  if (db < 20) return '#3b82f6';
+  if (db < 35) return '#f59e0b';
+  if (db < 50) return '#ef4444';
+  return '#b91c1c';
+}
+function dbToCategory(db) {
+  if (db < 1)  return 'Silent';
+  if (db < 10) return 'Very Quiet';
+  if (db < 20) return 'Quiet';
+  if (db < 35) return 'Speech';
+  if (db < 50) return 'Loud';
+  return 'Very Loud';
+}
+function dbToZone(db) {
+  if (db < 1)  return 'silent';
+  if (db < 10) return 'vquiet';
+  if (db < 20) return 'quiet';
+  if (db < 35) return 'speech';
+  if (db < 50) return 'loud';
+  return 'vloud';
+}
+window.addEventListener('resize', drawChart);
+</script>
+</body>
+</html>
